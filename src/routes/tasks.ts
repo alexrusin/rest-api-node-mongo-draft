@@ -1,28 +1,19 @@
 import express from "express";
-import Task from "../models/Task";
+import taskRepository from "../repositories/TaskRepository";
 
 export const taskRouter = express.Router();
 
 taskRouter.get("/", async (req, res, next) => {
   try {
     const { name, dueDateFrom, dueDateTo } = req.query;
-    const filter: any = {};
 
-    if (name) {
-      filter.name = { $regex: name, $options: "i" };
-    }
+    const filters = {
+      name: name as string | undefined,
+      dueDateFrom: dueDateFrom ? new Date(dueDateFrom as string) : undefined,
+      dueDateTo: dueDateTo ? new Date(dueDateTo as string) : undefined,
+    };
 
-    if (dueDateFrom || dueDateTo) {
-      filter.dueDate = {};
-      if (dueDateFrom) {
-        filter.dueDate.$gte = new Date(dueDateFrom as string);
-      }
-      if (dueDateTo) {
-        filter.dueDate.$lte = new Date(dueDateTo as string);
-      }
-    }
-
-    const tasks = await Task.find(filter).sort({ createdAt: -1 });
+    const tasks = await taskRepository.getAllTasks(filters);
     res.json({ tasks });
   } catch (error) {
     next(error);
@@ -31,7 +22,7 @@ taskRouter.get("/", async (req, res, next) => {
 
 taskRouter.get("/:id", async (req, res, next) => {
   try {
-    const task = await Task.findById(req.params.id);
+    const task = await taskRepository.getTaskById(req.params.id);
     if (!task) {
       return res.status(404).json({ message: "Task not found" });
     }
@@ -44,13 +35,12 @@ taskRouter.get("/:id", async (req, res, next) => {
 taskRouter.post("/", async (req, res, next) => {
   try {
     const { name, description, dueDate, completed } = req.body;
-    const task = new Task({
+    const task = await taskRepository.createTask({
       name,
       description,
       dueDate,
       completed,
     });
-    await task.save();
     res.status(201).json({ task });
   } catch (error) {
     next(error);
@@ -60,11 +50,12 @@ taskRouter.post("/", async (req, res, next) => {
 taskRouter.put("/:id", async (req, res, next) => {
   try {
     const { name, description, dueDate, completed } = req.body;
-    const task = await Task.findByIdAndUpdate(
-      req.params.id,
-      { name, description, dueDate, completed },
-      { new: true, runValidators: true },
-    );
+    const task = await taskRepository.updateTask(req.params.id, {
+      name,
+      description,
+      dueDate,
+      completed,
+    });
     if (!task) {
       return res.status(404).json({ message: "Task not found" });
     }
@@ -76,7 +67,7 @@ taskRouter.put("/:id", async (req, res, next) => {
 
 taskRouter.delete("/:id", async (req, res, next) => {
   try {
-    const task = await Task.findByIdAndDelete(req.params.id);
+    const task = await taskRepository.deleteTask(req.params.id);
     if (!task) {
       return res.status(404).json({ message: "Task not found" });
     }
